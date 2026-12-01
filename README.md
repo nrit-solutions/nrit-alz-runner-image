@@ -126,6 +126,14 @@ with no build arguments and no token. Keep the Dockerfile buildable that way:
 every `ARG` needs a working default, and the build context must stay the
 repository root.
 
+## Related repositories
+
+- `nrit-alz-bootstrap`: imports this image by digest into each customer's
+  registry and points the runner jobs at it.
+- `nrit-alz-customer-template`: the template the bootstrap generates each
+  customer's live repository from. Its jobs run on this image.
+- `tfpr`: the engine entrypoint whose plan and apply jobs run on this image.
+
 ## License
 
 Apache License 2.0, see [LICENSE](LICENSE). The files vendored from the AVM
