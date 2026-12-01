@@ -123,6 +123,14 @@ customers who must build from source set the bootstrap's `runner_image_commit`,
 which builds `nrit-alz-bootstrap/runner-image/github-runner-aca` in an
 in-tenant ACR build task.
 
+## Related repositories
+
+- `nrit-alz-bootstrap`: imports this image by digest into each customer's
+  registry and points the runner jobs at it.
+- `nrit-alz-customer-template`: the template the bootstrap generates each
+  customer's live repository from. Its jobs run on this image.
+- `tfpr`: the engine entrypoint whose plan and apply jobs run on this image.
+
 ## License
 
 Apache License 2.0, see [LICENSE](LICENSE). The files vendored from the AVM
