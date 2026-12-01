@@ -7,3 +7,12 @@
 # every GH_RUNNER_VERSION bump and drop this entry when the bundled npm
 # carries tar >= 7.5.19.
 CVE-2026-59873
+
+# CVE-2026-137199: cross-spawn 7.0.3 command injection when spawning batch
+# files on Windows, in the npm bundled inside the GitHub Actions runner
+# (externals/node20). The image is Linux, so the vulnerable code path cannot
+# run. Like the entry above, the files are the runner's own bundle, which this
+# Dockerfile cannot upgrade, and v2.338.2 is the latest runner release.
+# Added 2026-12-01; drop it at the first runner release whose bundled npm
+# carries cross-spawn >= 7.1.0.
+CVE-2026-137199

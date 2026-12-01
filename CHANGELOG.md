@@ -9,6 +9,13 @@ CVE rebuilds are patch, removing or renaming a baked tool is major.
 
 ## [Unreleased]
 
+### Known waived findings
+
+- CVE-2026-137199 (cross-spawn command injection on Windows) in the npm
+  bundled inside the GitHub Actions runner. The image is Linux, and no runner
+  release ships the fixed cross-spawn yet; waived in `.trivyignore` with the
+  re-check condition documented there. No image change.
+
 ## [2.5.0] - 2026-11-17
 
 ### Added
