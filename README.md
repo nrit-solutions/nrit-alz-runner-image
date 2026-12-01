@@ -119,9 +119,12 @@ az acr import --name <acr> \
 
 The import is anonymous (the package is public) and preserves the digest, so
 the signature and SBOM verify against the imported copy too. Sovereignty
-customers who must build from source set the bootstrap's `runner_image_commit`,
-which builds `nrit-alz-bootstrap/runner-image/github-runner-aca` in an
-in-tenant ACR build task.
+customers who must build from source set the bootstrap's
+`runner_image_build_ref` to a release tag or full commit SHA of this
+repository. An in-tenant ACR build task then builds this repository's root,
+with no build arguments and no token. Keep the Dockerfile buildable that way:
+every `ARG` needs a working default, and the build context must stay the
+repository root.
 
 ## License
 
