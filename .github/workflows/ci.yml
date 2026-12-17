@@ -1,7 +1,8 @@
 # Pull requests build the image, run the same CRITICAL-severity scan as the
 # release workflow (so a green PR cannot fail the release scan), and smoke
-# the gate tools inside the built image. Nothing is pushed. A pull request
-# that changes only docs skips the build; a skipped required job still passes.
+# the gate tools inside the built image. Nothing is pushed. Every pull request
+# also lints Markdown. A pull request that changes only docs skips the build;
+# a skipped required job still passes.
 name: ci
 
 on:
@@ -11,6 +12,18 @@ permissions:
   contents: read
 
 jobs:
+  markdown:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Lint Markdown
+        uses: DavidAnson/markdownlint-cli2-action@3ce8f712b5d8f31acd8e201be6d97e3d2bb23eb7 # v25.1.0
+        with:
+          globs: "**/*.md"
+
   changes:
     runs-on: ubuntu-latest
     outputs:

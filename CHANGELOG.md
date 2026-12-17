@@ -9,6 +9,11 @@ CVE rebuilds are patch, removing or renaming a baked tool is major.
 
 ## [Unreleased]
 
+### Added
+
+- Pull requests lint Markdown with markdownlint-cli2, also when they change
+  only docs. The rules live in `.markdownlint-cli2.jsonc`. No image change.
+
 ### Known waived findings
 
 - CVE-2026-137199 (cross-spawn command injection on Windows) in the npm
