@@ -3,7 +3,7 @@
 The self-hosted runner image for the NRIT ALZ platform, built once here and
 published as a public, signed, SemVer-tagged image:
 
-```
+```text
 ghcr.io/nrit-solutions/alz-runner
 ```
 
@@ -18,7 +18,7 @@ version bump.
 The upstream AVM `github-runner-aca` image plus one tools layer:
 
 | Layer | Contents |
-|---|---|
+| --- | --- |
 | Base | `mcr.microsoft.com/azure-powershell:ubuntu-24.04`, az CLI, the GitHub Actions runner (pinned via `GH_RUNNER_VERSION`), helper scripts |
 | NRIT tools | `checkov` and `conftest`, pinned by build args, for the nrit-tfpr policy and scan hook gates; `zstd`, so `actions/cache` does not fall back to gzip |
 
