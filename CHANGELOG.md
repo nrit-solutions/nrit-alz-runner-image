@@ -14,12 +14,20 @@ CVE rebuilds are patch, removing or renaming a baked tool is major.
 - Pull requests lint Markdown with markdownlint-cli2, also when they change
   only docs. The rules live in `.markdownlint-cli2.jsonc`. No image change.
 
-### Known waived findings
+### Changed
 
-- CVE-2026-137199 (cross-spawn command injection on Windows) in the npm
-  bundled inside the GitHub Actions runner. The image is Linux, and no runner
-  release ships the fixed cross-spawn yet; waived in `.trivyignore` with the
-  re-check condition documented there. No image change.
+- The GitHub Actions runner 2.338.2 to 2.339.1. It no longer bundles Node 20:
+  actions that declare `node20` or older still load and run on Node 24, and the
+  `ACTIONS_ALLOW_USE_UNSECURE_NODE_VERSION` opt-out no longer works.
+- The release workflow takes the Dependabot action bumps:
+  `docker/login-action` 4.8.0, `sigstore/cosign-installer` 4.1.4 (cosign 3.0.6
+  to 3.1.5) and `anchore/sbom-action` 0.24.4. No image change.
+
+### Removed
+
+- The `.trivyignore` waivers for CVE-2026-137199 (cross-spawn) and
+  CVE-2026-59873 (node-tar). The vulnerable copies sat in the npm of the
+  bundled Node 20, which runner 2.339.1 no longer ships.
 
 ## [2.5.0] - 2026-11-17
 
