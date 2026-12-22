@@ -13,6 +13,9 @@ CVE rebuilds are patch, removing or renaming a baked tool is major.
 
 - Pull requests lint Markdown with markdownlint-cli2, also when they change
   only docs. The rules live in `.markdownlint-cli2.jsonc`. No image change.
+- `AGENTS.md` names the checks to run before a review: the Markdown lint
+  always, plus the image build when a change touches more than docs. No
+  image change.
 
 ### Changed
 
