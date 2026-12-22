@@ -1,4 +1,5 @@
-FROM mcr.microsoft.com/azure-powershell:ubuntu-24.04
+# NRIT change: base pinned by digest (tag ubuntu-24.04); Dependabot bumps the digest.
+FROM mcr.microsoft.com/azure-powershell:ubuntu-24.04@sha256:47f0592fc50d74552c8ca01d38c55f5aadd8b59ae023aeae876472ea58de18f2
 
 # To make it easier for build and release pipelines to run apt-get,
 # configure apt to not require confirmation (assume the -y argument by default)
@@ -25,12 +26,21 @@ RUN apt-get update \
 
 SHELL ["/bin/bash", "-eo", "pipefail", "-c"]
 
-RUN curl -sL https://aka.ms/InstallAzureCLIDeb | bash
-# NRIT addition: the az CLI bundles PyJWT 2.13.0 (CVE-2026-102268, critical)
-# and certifi 2024.7.4 (GHSA-6q48-6c7w-9gw2, critical) in its own Python, and
-# its pip 26.2.1 vendors certifi 2026.6.17 (same advisory). Lift all three
-# until an az release ships the fixed versions.
-RUN /opt/az/bin/python3 -m pip install --no-cache-dir --root-user-action=ignore "pip>=26.2.2" "PyJWT>=2.14.0" "certifi>=2026.10.19"
+# NRIT change: az CLI from the signed Microsoft apt repo at a Renovate-tracked version, not upstream's curl | bash.
+ARG AZURE_CLI_VERSION=2.94.1-1~noble
+COPY keys/microsoft.asc /etc/apt/keyrings/microsoft.asc
+# gnupg, lsb-release and apt-transport-https came with upstream's install script and jobs may use them.
+RUN printf '%s\n' \
+  "Types: deb" \
+  "URIs: https://packages.microsoft.com/repos/azure-cli/" \
+  "Suites: noble" \
+  "Components: main" \
+  "Architectures: $(dpkg --print-architecture)" \
+  "Signed-By: /etc/apt/keyrings/microsoft.asc" \
+  > /etc/apt/sources.list.d/azure-cli.sources \
+  && apt-get update \
+  && apt-get install -y --no-install-recommends "azure-cli=${AZURE_CLI_VERSION}" gnupg lsb-release apt-transport-https \
+  && rm -rf /var/lib/apt/lists/*
 
 # NRIT change: no sudo. Jobs run as this user (see entrypoint.sh) and must
 # not be able to read the registration secrets held by the root-owned
@@ -41,38 +51,35 @@ RUN groupadd -g 121 runner \
 ENV AGENT_TOOLSDIRECTORY=/opt/hostedtoolcache
 RUN mkdir -p /opt/hostedtoolcache
 
-# NRIT addition: pin the runner version, so a tagged image never floats to
-# latest. Upstream leaves both unset and install_actions.sh then downloads
-# whatever actions/runner released last. TARGETPLATFORM is filled by buildx.
-ARG GH_RUNNER_VERSION=2.339.1
+# NRIT addition: runner tag and linux-x64 tarball SHA-256, bumped together by Renovate; TARGETPLATFORM comes from buildx.
+ARG GH_RUNNER_VERSION=v2.339.1
+ARG GH_RUNNER_SHA256=54f810059f43463d2caf9d57fec2fc04fab8f57fd207c6d77be57ff7f07ba11f
 ARG TARGETPLATFORM
 
 WORKDIR /actions-runner
 COPY install_actions.sh /actions-runner
 
 RUN chmod +x /actions-runner/install_actions.sh \
-  && /actions-runner/install_actions.sh "${GH_RUNNER_VERSION}" "${TARGETPLATFORM}" \
+  && /actions-runner/install_actions.sh "${GH_RUNNER_VERSION}" "${TARGETPLATFORM}" "${GH_RUNNER_SHA256}" \
   && rm /actions-runner/install_actions.sh \
   && chown runner /_work /actions-runner /opt/hostedtoolcache
 
-# NRIT additions: policy/scan/cost tooling for the nrit-tf-pr-ops hook gates.
-# conftest (static binary) and checkov (Python, no static binary) so the gates
-# run on the self-hosted runner. Everything above this line, except the marked
-# ARG block, is the vendored AVM github-runner-aca image at ref 9b4c292 (see
-# README).
-ARG CHECKOV_VERSION=3.4.0
+# NRIT additions: gate tools; everything above, except the marked NRIT blocks, is AVM github-runner-aca at ref 9b4c292 (see README).
 ARG CONFTEST_VERSION=0.71.1
+ARG CONFTEST_SHA256=c3f6b2a753bd56e377a1e51a95ae3e057f926f2e9139f7d5b5dfbbaf810f7985
 # zstd: without it actions/cache falls back to gzip, which compresses the
 # provider cache much slower.
 RUN apt-get update \
   && apt-get install -y --no-install-recommends python3 python3-pip zstd \
   && rm -rf /var/lib/apt/lists/*
-RUN pip3 install --no-cache-dir --break-system-packages "checkov==${CHECKOV_VERSION}"
+# Hashed wheels only; regenerate with "Bumping checkov" in the README.
+COPY requirements/checkov.txt /tmp/checkov-requirements.txt
+RUN pip3 install --no-cache-dir --break-system-packages --require-hashes --only-binary :all: -r /tmp/checkov-requirements.txt \
+  && rm /tmp/checkov-requirements.txt
 RUN curl -sSfL -O "https://github.com/open-policy-agent/conftest/releases/download/v${CONFTEST_VERSION}/conftest_${CONFTEST_VERSION}_Linux_x86_64.tar.gz" \
-  && curl -sSfL -O "https://github.com/open-policy-agent/conftest/releases/download/v${CONFTEST_VERSION}/checksums.txt" \
-  && grep " conftest_${CONFTEST_VERSION}_Linux_x86_64.tar.gz$" checksums.txt | sha256sum -c - \
+  && echo "${CONFTEST_SHA256}  conftest_${CONFTEST_VERSION}_Linux_x86_64.tar.gz" | sha256sum -c - \
   && tar -C /usr/local/bin -xzf "conftest_${CONFTEST_VERSION}_Linux_x86_64.tar.gz" conftest \
-  && rm -f "conftest_${CONFTEST_VERSION}_Linux_x86_64.tar.gz" checksums.txt \
+  && rm -f "conftest_${CONFTEST_VERSION}_Linux_x86_64.tar.gz" \
   && conftest --version \
   && checkov --version \
   && zstd --version

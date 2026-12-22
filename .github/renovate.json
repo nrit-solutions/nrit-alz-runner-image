@@ -6,18 +6,31 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "The GitHub Actions runner the image ships. GitHub stops serving a runner about 30 days after a newer release (#19).",
+      "description": "The GitHub Actions runner the image ships, with the SHA-256 of its linux-x64 tarball. GitHub stops serving a runner about 30 days after a newer release (#19). The datasource hashes the matching asset of the new release, so the version and the hash move in one PR.",
       "managerFilePatterns": ["/^Dockerfile$/"],
-      "matchStrings": ["ARG GH_RUNNER_VERSION=(?<currentValue>\\d+\\.\\d+\\.\\d+)"],
+      "matchStrings": ["ARG GH_RUNNER_VERSION=(?<currentValue>v\\d+\\.\\d+\\.\\d+)\\nARG GH_RUNNER_SHA256=(?<currentDigest>[a-f0-9]{64})"],
       "depNameTemplate": "actions/runner",
-      "datasourceTemplate": "github-releases",
-      "extractVersionTemplate": "^v(?<version>.*)$"
+      "datasourceTemplate": "github-release-attachments"
+    },
+    {
+      "customType": "regex",
+      "description": "The az CLI package from the Microsoft apt repository for Ubuntu 24.04 (noble).",
+      "managerFilePatterns": ["/^Dockerfile$/"],
+      "matchStrings": ["ARG AZURE_CLI_VERSION=(?<currentValue>\\S+)"],
+      "depNameTemplate": "azure-cli",
+      "datasourceTemplate": "deb",
+      "registryUrlTemplate": "https://packages.microsoft.com/repos/azure-cli?suite=noble&components=main&binaryArch=amd64"
     }
   ],
   "packageRules": [
     {
       "matchDepNames": ["actions/runner"],
       "commitMessageTopic": "the GitHub Actions runner",
+      "semanticCommitType": "feat"
+    },
+    {
+      "matchDepNames": ["azure-cli"],
+      "commitMessageTopic": "the az CLI",
       "semanticCommitType": "feat"
     }
   ]
