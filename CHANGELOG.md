@@ -9,6 +9,8 @@ CVE rebuilds are patch, removing or renaming a baked tool is major.
 
 ## [Unreleased]
 
+## [2.6.0] - 2026-12-23
+
 ### Added
 
 - The `scan-published` workflow scans the image that `latest` points at, by
