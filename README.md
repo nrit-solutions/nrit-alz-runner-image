@@ -19,8 +19,8 @@ The upstream AVM `github-runner-aca` image plus one tools layer:
 
 | Layer | Contents |
 | --- | --- |
-| Base | `mcr.microsoft.com/azure-powershell:ubuntu-24.04`, az CLI, the GitHub Actions runner (pinned via `GH_RUNNER_VERSION`), helper scripts |
-| NRIT tools | `checkov` and `conftest`, pinned by build args, for the nrit-tfpr policy and scan hook gates; `zstd`, so `actions/cache` does not fall back to gzip |
+| Base | `mcr.microsoft.com/azure-powershell:ubuntu-24.04` (pinned by digest), the az CLI (pinned via `AZURE_CLI_VERSION`), the GitHub Actions runner (pinned via `GH_RUNNER_VERSION` and `GH_RUNNER_SHA256`), helper scripts |
+| NRIT tools | `checkov` (pinned with hashes in `requirements/checkov.txt`) and `conftest` (pinned by build arg), for the nrit-tfpr policy and scan hook gates; `zstd`, so `actions/cache` does not fall back to gzip |
 
 `checkov` is Python-only with no static binary, which is why it lives in the
 image. `infracost` is a static binary the engine installs per run when the
@@ -29,7 +29,42 @@ Terragrunt, and the engine runtime are never baked: each job installs them at
 the versions the consumer's `mise.toml` and engine pin name, so a toolchain
 bump never needs an image release. See
 [The runner image](https://docs.nrit.cloud/setup/runner-and-apps/#the-runner-image). The pins are `ARG` defaults at the top of each layer
-in the `Dockerfile`; bumping one is a normal PR plus a release.
+in the `Dockerfile`, plus `requirements/checkov.txt`; bumping one is a normal
+PR plus a release.
+
+## Pinned build inputs
+
+Every input the build downloads itself is pinned and verified, so a
+tampered download fails the build:
+
+| Input | Pin | Updated by |
+| --- | --- | --- |
+| Base image | Digest in the `FROM` line, tag kept in the same reference | Dependabot (`docker`), digest updates only |
+| az CLI | `AZURE_CLI_VERSION`, an exact package version from the Microsoft apt repository; apt checks the repository signature against the Microsoft key committed in `keys/microsoft.asc` | Renovate (`deb` datasource) |
+| GitHub Actions runner | `GH_RUNNER_VERSION` (the release tag) and `GH_RUNNER_SHA256` (the linux-x64 tarball), checked with `sha256sum -c` | Renovate, both lines in one PR |
+| checkov | `requirements/checkov.txt`, every package with its hashes, installed with `--require-hashes --only-binary :all:` | By hand, see below |
+| conftest | `CONFTEST_VERSION` and `CONFTEST_SHA256`, checked with `sha256sum -c` | By hand |
+
+The Ubuntu packages installed with `apt-get` (including `apt-get upgrade` and
+the runner's `installdependencies.sh`) come from the live Ubuntu archive.
+apt checks their signatures, but their versions deliberately follow the
+archive: a rebuild picks up Ubuntu security fixes, which is what keeps a
+rebuild for CVEs a patch release (see Releasing).
+
+### Bumping checkov
+
+Edit the version in `requirements/checkov.in`, then regenerate the hashed
+file for the image's Python (Ubuntu 24.04 ships 3.12, amd64):
+
+```sh
+uv pip compile requirements/checkov.in --upgrade --generate-hashes --only-binary :all: \
+  --python-version 3.12 --python-platform x86_64-manylinux_2_39 \
+  -o requirements/checkov.txt
+```
+
+Build the image and check that `checkov --version` prints the new version.
+`--upgrade` moves the transitive pins to their latest releases too, so
+review the diff. The image builds for linux/amd64 only.
 
 ## Provenance
 
@@ -37,11 +72,12 @@ Everything above the NRIT markers in the `Dockerfile` is vendored from
 `Azure/avm-container-images-cicd-agents-and-runners` at ref `9b4c292` (the
 `github-runner-aca` folder), the same source the AVM runner module builds by
 default. The four helper scripts (`install_actions.sh`, `token.sh`,
-`entrypoint.sh`, `app_token.sh`) are copied from there. Four NRIT changes
+`entrypoint.sh`, `app_token.sh`) are copied from there. The NRIT changes
 on top of upstream:
 
-- an `ARG GH_RUNNER_VERSION` pin, because upstream downloads the latest
-  runner at build time and a tagged image must not float,
+- the pinned build inputs above: upstream builds from a floating base tag,
+  installs the az CLI with `curl | bash` and downloads the latest runner
+  without a hash check, and a tagged image must not float,
 - `CMD ["./run.sh"]` instead of upstream's direct listener start, so a runner
   that GitHub asks to update re-launches after the update and runs its job.
   GitHub stops handing jobs to a runner about 30 days after a newer release;
@@ -53,8 +89,6 @@ on top of upstream:
   job the runner could serve was already queued when it came online, the
   runner logs a `RUNNER_STALLED:` line and exits 1,
 - the tools layer described above,
-- a PyJWT lift inside the az CLI's bundled Python, for a critical CVE the
-  current az release still ships,
 - the job user: upstream runs jobs as root with passwordless `sudo`; this
   image runs them as `runner` and ships no `sudo` (see below).
 

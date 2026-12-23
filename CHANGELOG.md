@@ -16,9 +16,30 @@ CVE rebuilds are patch, removing or renaming a baked tool is major.
 - `AGENTS.md` names the checks to run before a review: the Markdown lint
   always, plus the image build when a change touches more than docs. No
   image change.
+- `GH_RUNNER_SHA256`: the runner tarball is downloaded with `curl -fL` and
+  must match this SHA-256, so a tampered or failed download fails the build.
+  Renovate updates it together with `GH_RUNNER_VERSION`.
+- `AZURE_CLI_VERSION`: the az CLI version, tracked by Renovate. The
+  Microsoft apt key is committed in `keys/microsoft.asc`. `gnupg`,
+  `lsb-release` and `apt-transport-https`, which the old install script
+  brought in, stay installed.
+- Dependabot proposes base image digest updates (`docker` ecosystem).
 
 ### Changed
 
+- Every input the build downloads itself is pinned and verified. The base image is pinned by digest. The az
+  CLI installs from the Microsoft apt repository at a pinned version instead
+  of `curl | bash`. checkov and its dependencies install from the hashed
+  `requirements/checkov.txt` with `--require-hashes --only-binary :all:`;
+  the `CHECKOV_VERSION` build argument is gone, the version lives in
+  `requirements/checkov.in`. `docker build .` with no build arguments still
+  builds the image.
+- `GH_RUNNER_VERSION` now holds the release tag (`v2.339.1`); a value without
+  the `v` still works. An empty version or hash fails the build instead of
+  downloading the latest runner. A build for a platform other than
+  linux/amd64 fails with a clear error instead of a hash mismatch.
+- conftest is checked against `CONFTEST_SHA256`, kept in the repository,
+  instead of the `checksums.txt` from the same release as the tarball.
 - The GitHub Actions runner 2.338.2 to 2.339.1. It no longer bundles Node 20:
   actions that declare `node20` or older still load and run on Node 24, and the
   `ACTIONS_ALLOW_USE_UNSECURE_NODE_VERSION` opt-out no longer works.
@@ -28,6 +49,9 @@ CVE rebuilds are patch, removing or renaming a baked tool is major.
 
 ### Removed
 
+- The pip, PyJWT and certifi lifts inside the az CLI's bundled Python. az
+  2.94.1 ships fixed versions and the vulnerability scan stays clean
+  without them.
 - The `.trivyignore` waivers for CVE-2026-137199 (cross-spawn) and
   CVE-2026-59873 (node-tar). The vulnerable copies sat in the npm of the
   bundled Node 20, which runner 2.339.1 no longer ships.
