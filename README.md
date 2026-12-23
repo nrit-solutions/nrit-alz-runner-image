@@ -117,17 +117,36 @@ Tag `vX.Y.Z` on main. The release workflow runs in this order:
    vulnerabilities (trivy, fixed ones only).
 3. It signs the digest with cosign (keyless, GitHub OIDC), then generates the
    SPDX SBOM and signs it.
-4. Only then does it point `X.Y.Z` and `latest` at the digest, as an exact
-   copy of the manifest, and it fails unless both tags resolve to the signed
-   digest.
+4. Only then does it point `X.Y.Z` at the digest, and `latest` too when the
+   tag rules below allow it, as an exact copy of the manifest. It fails
+   unless the tags resolve to the signed digest.
 5. It creates the GitHub release with the SBOM attached.
+
+Two rules guard the tags:
+
+- A published release tag never moves. If `X.Y.Z` already exists in the
+  registry on another digest, the run fails and says so. If it exists on the
+  same digest, the run keeps it and goes on. A re-run builds the image
+  again, and that build almost always has a new digest, so a re-run after
+  `X.Y.Z` was published is refused. To recover from a failure after that
+  point, release a new version.
+- `latest` moves only to the newest stable release. The version must be a
+  plain `X.Y.Z`, with no pre-release suffix such as `-rc.1`, and the highest
+  `X.Y.Z` among the repository's `v*` tags, fetched again just before the
+  tags are written. Otherwise the run tags `X.Y.Z` only and logs why `latest` stayed.
+  So a patch to an older line, or a release candidate, never moves `latest`.
+  The GitHub release is marked latest, or pre-release, to match. A higher
+  tag whose release failed holds `latest` back, which fails safe: delete the
+  failed tag and release a new version to move it again.
 
 A run that fails before signing leaves an untagged, unsigned digest behind;
 one that fails after signing also leaves its signature. Either way no public
 tag points at an image that was not scanned and signed. The
 scanned, the signed and the tagged image are one digest. The run's last step
 prints it; that digest is what the bootstrap pins. Pull requests run steps 1,
-2 and 4 against a throwaway registry inside the `build` job, without signing.
+2 and 4 against a throwaway registry inside the `build` job, without signing,
+and test both tag rules there: a new version, a re-run on the same digest, a
+refused move to another digest, an older patch and a pre-release.
 
 The pinned version and digest are in
 [Runner image pin](https://docs.nrit.cloud/reference/versions/#runner-image-pin).

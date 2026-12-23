@@ -1,13 +1,20 @@
 # Tag vX.Y.Z to release. The run pushes the image to GHCR by digest only,
 # scans that digest from the registry and fails on CRITICAL vulnerabilities,
 # signs it with cosign (keyless, GitHub OIDC), and signs an SPDX SBOM. Only
-# then do X.Y.Z and latest point at the digest, and the run fails unless both
-# resolve to it. The digest printed by the last step is the value consumers pin.
+# then does X.Y.Z point at the digest, and latest too when X.Y.Z is the newest
+# stable release tag. A published X.Y.Z on another digest is never moved: the
+# run fails instead. The run fails unless the tags resolve to the digest. The
+# digest printed by the last step is the value consumers pin.
 name: release
 
 on:
   push:
     tags: ["v*"]
+
+# Overlapping runs of one tag must not both see it unpublished.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
 
 permissions:
   contents: write # create the GitHub release carrying the SBOM
@@ -85,20 +92,29 @@ jobs:
       - name: Sign the SBOM
         run: cosign sign-blob --yes --bundle sbom.spdx.json.bundle sbom.spdx.json
 
+      # Fetch the tags again: a newer version tagged while this run built must keep latest.
       - name: Point the release tags at the signed digest
-        run: .github/scripts/promote.sh "$IMAGE" "$DIGEST" "$VERSION" latest
+        id: tags
+        run: |
+          git fetch --force --depth=1 origin '+refs/tags/v*:refs/tags/v*'
+          .github/scripts/release-tags.sh "$IMAGE" "$DIGEST" "$VERSION"
         env:
           DIGEST: ${{ steps.push.outputs.digest }}
           VERSION: ${{ steps.version.outputs.version }}
 
+      # The GitHub release follows the image: latest only when the image tag moved.
       - name: Create the release with the SBOM attached
         run: |
-          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" \
+          flags=(--latest="$LATEST")
+          case "$VERSION" in *-*) flags+=(--prerelease) ;; esac
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" "${flags[@]}" \
             --notes "${IMAGE}@${DIGEST} is the pin. See CHANGELOG.md for the changes." \
             sbom.spdx.json sbom.spdx.json.bundle
         env:
           GH_TOKEN: ${{ github.token }}
           DIGEST: ${{ steps.push.outputs.digest }}
+          VERSION: ${{ steps.version.outputs.version }}
+          LATEST: ${{ steps.tags.outputs.latest }}
 
       - name: Print the pin
         run: echo "Release ${GITHUB_REF_NAME} pushed as ${IMAGE}@${{ steps.push.outputs.digest }}"
