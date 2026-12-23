@@ -1,7 +1,7 @@
 # Pull requests build the image and run the release order against a
 # throwaway registry inside the job: push by digest, the same CRITICAL-severity
 # scan from the registry (so a green PR cannot fail the release scan), and the
-# retag with its digest check. Nothing is signed or pushed to GHCR. The job then
+# release tag rules with their digest check. Nothing is signed or pushed to GHCR. The job then
 # smokes the gate tools inside the pushed image. Every pull request
 # also lints Markdown. A pull request that changes only docs skips the build;
 # a skipped required job still passes.
@@ -98,8 +98,8 @@ jobs:
           # Pulling the 3 GB image from the registry can outlast trivy's 5m default.
           timeout: 15m
 
-      - name: Point the release tags at the digest
-        run: .github/scripts/promote.sh "$IMAGE" "$DIGEST" 0.0.0-pr latest
+      - name: Release tag rules
+        run: .github/scripts/test-release-tags.sh "$IMAGE" "$DIGEST"
         env:
           DIGEST: ${{ steps.push.outputs.digest }}
 

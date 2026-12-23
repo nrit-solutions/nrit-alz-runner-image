@@ -48,13 +48,21 @@ CVE rebuilds are patch, removing or renaming a baked tool is major.
   instead of the `checksums.txt` from the same release as the tarball.
 - The release workflow publishes exactly the image it scanned and signed. It
   pushes the image by digest with no tag, scans that digest from the registry,
-  signs it and its SBOM, and only then points `X.Y.Z` and `latest` at it. It
-  fails unless both tags resolve to the signed digest. It used to scan one
+  signs it and its SBOM, and only then tags it. It fails unless the tags
+  resolve to the signed digest. It used to scan one
   build, push a second, and move the public tags before signing. The workflow
   name and its tag trigger are unchanged, so the documented `cosign verify`
   identity still holds. Pull requests run the push by digest, the scan, the
   retag and the digest check against a throwaway registry, without signing.
   No image change.
+- A published release tag never moves. The release fails, and says why, when
+  `X.Y.Z` already exists in the registry on another digest; on the same
+  digest it keeps the tag and goes on. `latest` moves only when the version is a stable `X.Y.Z` and the
+  highest among the repository's `v*` tags, so an older patch or a
+  pre-release tags `X.Y.Z` only and logs why. The GitHub release is marked
+  latest, or pre-release, to match. It used to move both tags on every `v*`
+  tag. Pull requests test each case against the throwaway
+  registry. No image change.
 - The GitHub Actions runner 2.338.2 to 2.339.1. It no longer bundles Node 20:
   actions that declare `node20` or older still load and run on Node 24, and the
   `ACTIONS_ALLOW_USE_UNSECURE_NODE_VERSION` opt-out no longer works.
