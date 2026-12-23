@@ -11,6 +11,12 @@ CVE rebuilds are patch, removing or renaming a baked tool is major.
 
 ### Added
 
+- The `scan-published` workflow scans the image that `latest` points at, by
+  digest, every week and on `workflow_dispatch`, with the release scan's
+  trivy settings and `.trivyignore`. It fails on a fixable CRITICAL finding,
+  needs only `contents: read`, and builds, pushes, signs and tags nothing.
+  SECURITY.md says what a failed run means and that the fix is a release
+  cut by hand. No image change.
 - Pull requests lint Markdown with markdownlint-cli2, also when they change
   only docs. The rules live in `.markdownlint-cli2.jsonc`. No image change.
 - `AGENTS.md` names the checks to run before a review: the Markdown lint

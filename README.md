@@ -134,6 +134,11 @@ The pinned version and digest are in
 Record every release in `CHANGELOG.md`
 (Keep a Changelog).
 
+The `scan-published` workflow rescans the published `latest` digest every
+week with the same settings, so a new fixable CRITICAL finding shows up
+between releases. A failed run asks for a release by hand; see
+[SECURITY.md](SECURITY.md#weekly-scan-of-the-published-image).
+
 Versioning is SemVer on the image contract: a tool or runner bump is minor,
 a rebuild for CVEs is patch, removing or renaming a baked tool is major.
 

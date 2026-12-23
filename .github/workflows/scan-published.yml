@@ -1,0 +1,61 @@
+# Every week, scan the image that `latest` points at, by digest, with the
+# release scan's settings. A scan step that fails with a findings table means
+# a fixable CRITICAL finding in the published image: cut a release by hand
+# (SECURITY.md). This workflow builds, pushes, signs and tags nothing.
+name: scan-published
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: scan-published
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/alz-runner
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The image is public, so the digest resolves and the scan pulls without a registry login.
+      - name: Resolve latest to its digest
+        id: latest
+        run: |
+          digest="$(docker buildx imagetools inspect "${IMAGE}:latest" --format '{{.Manifest.Digest}}')"
+          case "$digest" in
+            sha256:*) ;;
+            *) echo "${IMAGE}:latest did not resolve to a digest: ${digest}" >&2; exit 1 ;;
+          esac
+          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
+          echo "Scanning ${IMAGE}@${digest}"
+
+      # trivy caches the 3 GB image on a root disk that the preinstalled toolchains leave too full.
+      - name: Free disk space for the scan
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
+          df -h / | tail -1
+
+      # Keep these inputs in step with the Vulnerability scan steps in release.yml and ci.yml.
+      - name: Vulnerability scan
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_IMAGE_SRC: remote
+        with:
+          image-ref: ${{ env.IMAGE }}@${{ steps.latest.outputs.digest }}
+          format: table
+          exit-code: "1"
+          severity: CRITICAL
+          ignore-unfixed: true
+          trivyignores: .trivyignore
+          # Pulling the 3 GB image from the registry can outlast trivy's 5m default.
+          timeout: 15m
