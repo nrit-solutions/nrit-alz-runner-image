@@ -110,13 +110,28 @@ re-apply the marked NRIT blocks, update the ref in this README and the
 
 ## Releasing
 
-Tag `vX.Y.Z` on main. The release workflow builds the image, fails on
-CRITICAL vulnerabilities (trivy, fixed ones only), pushes `X.Y.Z` and
-`latest`, signs the digest with cosign (keyless, GitHub OIDC), and publishes a
-cosign-signed SPDX SBOM as a release asset. The run's last step prints the
-digest; that digest is what the bootstrap pins. The pinned version and digest
-are in
-[Runner image pin](https://docs.nrit.cloud/reference/versions/#runner-image-pin). Record every release in `CHANGELOG.md`
+Tag `vX.Y.Z` on main. The release workflow runs in this order:
+
+1. It builds the image and pushes it to GHCR by digest only, with no tag.
+2. It scans that digest from the registry and fails on CRITICAL
+   vulnerabilities (trivy, fixed ones only).
+3. It signs the digest with cosign (keyless, GitHub OIDC), then generates the
+   SPDX SBOM and signs it.
+4. Only then does it point `X.Y.Z` and `latest` at the digest, as an exact
+   copy of the manifest, and it fails unless both tags resolve to the signed
+   digest.
+5. It creates the GitHub release with the SBOM attached.
+
+A run that fails before signing leaves an untagged, unsigned digest behind;
+one that fails after signing also leaves its signature. Either way no public
+tag points at an image that was not scanned and signed. The
+scanned, the signed and the tagged image are one digest. The run's last step
+prints it; that digest is what the bootstrap pins. Pull requests run steps 1,
+2 and 4 against a throwaway registry inside the `build` job, without signing.
+
+The pinned version and digest are in
+[Runner image pin](https://docs.nrit.cloud/reference/versions/#runner-image-pin).
+Record every release in `CHANGELOG.md`
 (Keep a Changelog).
 
 Versioning is SemVer on the image contract: a tool or runner bump is minor,

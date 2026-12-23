@@ -1,7 +1,8 @@
-# Tag vX.Y.Z to release. The run builds the image, fails on CRITICAL
-# vulnerabilities, pushes X.Y.Z and latest to GHCR, signs the digest with
-# cosign (keyless, GitHub OIDC), and attaches an SPDX SBOM attestation.
-# The digest printed by the push step is the value consumers pin.
+# Tag vX.Y.Z to release. The run pushes the image to GHCR by digest only,
+# scans that digest from the registry and fails on CRITICAL vulnerabilities,
+# signs it with cosign (keyless, GitHub OIDC), and signs an SPDX SBOM. Only
+# then do X.Y.Z and latest point at the digest, and the run fails unless both
+# resolve to it. The digest printed by the last step is the value consumers pin.
 name: release
 
 on:
@@ -33,15 +34,16 @@ jobs:
       - id: version
         run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
 
-      - name: Build for scanning
+      # No index, so the digest is the pin az acr import copies; no tag, so nothing public points at it unsigned.
+      - name: Push by digest
+        id: push
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          load: true
-          tags: local/alz-runner:scan
+          provenance: false
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
 
-      # The image is over 3 GB and trivy exports it to the runner's root disk,
-      # which the preinstalled toolchains leave too full for the export.
+      # trivy caches the 3 GB image on a root disk that the preinstalled toolchains leave too full.
       - name: Free disk space for the scan
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
@@ -49,26 +51,17 @@ jobs:
 
       - name: Vulnerability scan
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_IMAGE_SRC: remote
         with:
-          image-ref: local/alz-runner:scan
+          image-ref: ${{ env.IMAGE }}@${{ steps.push.outputs.digest }}
           format: table
           exit-code: "1"
           severity: CRITICAL
           ignore-unfixed: true
           trivyignores: .trivyignore
-
-      - name: Push
-        id: push
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          push: true
-          # A plain manifest, not an OCI index: the pushed digest is the image
-          # digest consumers pin and az acr import copies verbatim.
-          provenance: false
-          tags: |
-            ${{ env.IMAGE }}:${{ steps.version.outputs.version }}
-            ${{ env.IMAGE }}:latest
+          # Pulling the 3 GB image from the registry can outlast trivy's 5m default.
+          timeout: 15m
 
       - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
@@ -90,6 +83,12 @@ jobs:
       # in the transparency log, so the SBOM ships as a signed release asset.
       - name: Sign the SBOM
         run: cosign sign-blob --yes --bundle sbom.spdx.json.bundle sbom.spdx.json
+
+      - name: Point the release tags at the signed digest
+        run: .github/scripts/promote.sh "$IMAGE" "$DIGEST" "$VERSION" latest
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+          VERSION: ${{ steps.version.outputs.version }}
 
       - name: Create the release with the SBOM attached
         run: |

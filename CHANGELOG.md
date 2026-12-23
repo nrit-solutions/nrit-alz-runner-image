@@ -40,6 +40,15 @@ CVE rebuilds are patch, removing or renaming a baked tool is major.
   linux/amd64 fails with a clear error instead of a hash mismatch.
 - conftest is checked against `CONFTEST_SHA256`, kept in the repository,
   instead of the `checksums.txt` from the same release as the tarball.
+- The release workflow publishes exactly the image it scanned and signed. It
+  pushes the image by digest with no tag, scans that digest from the registry,
+  signs it and its SBOM, and only then points `X.Y.Z` and `latest` at it. It
+  fails unless both tags resolve to the signed digest. It used to scan one
+  build, push a second, and move the public tags before signing. The workflow
+  name and its tag trigger are unchanged, so the documented `cosign verify`
+  identity still holds. Pull requests run the push by digest, the scan, the
+  retag and the digest check against a throwaway registry, without signing.
+  No image change.
 - The GitHub Actions runner 2.338.2 to 2.339.1. It no longer bundles Node 20:
   actions that declare `node20` or older still load and run on Node 24, and the
   `ACTIONS_ALLOW_USE_UNSECURE_NODE_VERSION` opt-out no longer works.

@@ -1,6 +1,8 @@
-# Pull requests build the image, run the same CRITICAL-severity scan as the
-# release workflow (so a green PR cannot fail the release scan), and smoke
-# the gate tools inside the built image. Nothing is pushed. Every pull request
+# Pull requests build the image and run the release order against a
+# throwaway registry inside the job: push by digest, the same CRITICAL-severity
+# scan from the registry (so a green PR cannot fail the release scan), and the
+# retag with its digest check. Nothing is signed or pushed to GHCR. The job then
+# smokes the gate tools inside the pushed image. Every pull request
 # also lints Markdown. A pull request that changes only docs skips the build;
 # a skipped required job still passes.
 name: ci
@@ -52,34 +54,73 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.docs_only != 'true' }}
     runs-on: ubuntu-latest
+    env:
+      IMAGE: localhost:5000/alz-runner
+    services:
+      registry:
+        image: registry:2@sha256:a3d8aaa63ed8681a604f1dea0aa03f100d5895b6a58ace528858a7b332415373
+        ports:
+          - 5000:5000
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-      - name: Build
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          load: true
-          tags: local/alz-runner:pr
-
-      # The image is over 3 GB and trivy exports it to the runner's root disk,
-      # which the preinstalled toolchains leave too full for the export.
-      - name: Free disk space for the scan
+      # The 3 GB image lands four times on a root disk the preinstalled toolchains leave too full.
+      - name: Free disk space
         run: |
           sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL
           df -h / | tail -1
 
+      # Host networking lets the builder reach the registry on localhost.
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          driver-opts: network=host
+
+      - name: Push by digest
+        id: push
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          provenance: false
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+
       - name: Vulnerability scan
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_IMAGE_SRC: remote
         with:
-          image-ref: local/alz-runner:pr
+          image-ref: ${{ env.IMAGE }}@${{ steps.push.outputs.digest }}
           format: table
           exit-code: "1"
           severity: CRITICAL
           ignore-unfixed: true
           trivyignores: .trivyignore
+          # Pulling the 3 GB image from the registry can outlast trivy's 5m default.
+          timeout: 15m
+
+      - name: Point the release tags at the digest
+        run: .github/scripts/promote.sh "$IMAGE" "$DIGEST" 0.0.0-pr latest
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+
+      # Without --prefer-index=false the tag gets a wrapping index with its own digest.
+      - name: Digest check refuses a tag on another digest
+        run: |
+          docker buildx imagetools create --prefer-index=true --tag "${IMAGE}:wrapped" "${IMAGE}@${DIGEST}"
+          if .github/scripts/promote.sh --check-only "$IMAGE" "$DIGEST" wrapped 2> check.err; then
+            echo "the digest check passed a tag on another digest"
+            exit 1
+          fi
+          cat check.err
+          grep -q "wrapped resolves to sha256:" check.err
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+
+      - name: Load the pushed image for the smoke tests
+        run: |
+          docker pull "${IMAGE}@${DIGEST}"
+          docker tag "${IMAGE}@${DIGEST}" local/alz-runner:pr
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
 
       - name: Smoke the gate tools
         run: |
