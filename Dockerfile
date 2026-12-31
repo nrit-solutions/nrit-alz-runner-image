@@ -1,5 +1,5 @@
 # NRIT change: base pinned by digest (tag ubuntu-24.04); Dependabot bumps the digest.
-FROM mcr.microsoft.com/azure-powershell:ubuntu-24.04@sha256:47f0592fc50d74552c8ca01d38c55f5aadd8b59ae023aeae876472ea58de18f2
+FROM mcr.microsoft.com/azure-powershell:ubuntu-24.04@sha256:7e036c3ce669969525e95347f7444d2661e01087090f38e5e2bc5081748bb87c
 
 # To make it easier for build and release pipelines to run apt-get,
 # configure apt to not require confirmation (assume the -y argument by default)
